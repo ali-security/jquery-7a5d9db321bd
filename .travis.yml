@@ -1,3 +1,24 @@
 language: node_js
 node_js:
 - '0.10'
+# Chrome stable (headless QUnit run) needs a current Ubuntu image.
+dist: jammy
+addons:
+  chrome: stable
+before_install:
+# Resolve the devDependency tree as it existed at the 1.11.1 release.
+- npm config set registry https://:2014-05-01T18%3A05%3A32.863Z@time-machines-npm.sealsecurity.io/
+script:
+# Upstream `npm test` (= `grunt`) only lints and builds; build the dist files
+# with grunt's build/uglify/dist tasks, then run the QUnit suite (test/index.html,
+# upstream run via TestSwarm) in headless Chrome against the built jquery.min.js.
+- ./node_modules/.bin/grunt 'build:*:*' uglify 'dist:*'
+# test/data/*.php backs the ajax/support tests; the image's phpenv PHP serves them.
+- php --version
+- PHP_CLI_SERVER_WORKERS=8 nohup php -S 127.0.0.1:9876 -t . > /tmp/php-server.log 2>&1 &
+- sleep 3 && for u in test/index.html dist/jquery.min.js; do curl -sS --max-time 20 -o /dev/null -w "$u HTTP %{http_code} %{size_download} bytes\n" "http://127.0.0.1:9876/$u"; done
+- nvm install 18 && nvm use 18
+- npm install --prefix "$HOME/seal-qunit" --registry=https://registry.npmjs.org/ puppeteer-core@21
+- NODE_PATH="$HOME/seal-qunit/node_modules" CHROME_BIN="$(which google-chrome-stable)" node test/seal-qunit-runner.js http://127.0.0.1:9876/test/index.html
+after_failure:
+- tail -n 300 /tmp/php-server.log

@@ -1,0 +1,61 @@
+name: seal-build
+# Build-and-pack only: jQuery's test suite runs on Travis (.travis.yml).
+on:
+  workflow_dispatch: {}
+
+env:
+  # Resolve the devDependency tree (grunt, uglify-js 2.4.x) as it existed at the 1.11.1 release.
+  NPM_CONFIG_REGISTRY: https://:2014-05-01T18%3A05%3A32.863Z@time-machines-npm.sealsecurity.io/
+
+jobs:
+  pack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '0.10'
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Install faketime
+        run: sudo apt-get update && sudo apt-get install -y faketime
+
+      - name: Build dist (grunt build, uglify and dist tasks)
+        # Build at the release time: grunt stamps the build date into dist/jquery.js
+        # and the copyright year into dist/jquery.min.js.
+        run: TZ=UTC faketime -f '@2014-05-01 17:42:00' ./node_modules/.bin/grunt 'build:*:*' uglify 'dist:*'
+
+      - name: Generate dist/cdn copies (build/release.js generateArtifacts)
+        run: |
+          npm install shelljs@0.2.6
+          node <<'EOF'
+          var Release = {
+            newVersion: require( "./package.json" ).version,
+            preRelease: false,
+            complete: function() {},
+            // grunt already ran in the previous step
+            exec: function() {},
+            define: function( props ) { Release.props = props; }
+          };
+          require( "./build/release.js" )( Release );
+          Release.props.generateArtifacts( function( files ) {
+            console.log( "generated release artifacts for", files.join( ", " ) );
+          } );
+          EOF
+          ls -l dist dist/cdn
+
+      - name: Pack
+        run: |
+          # .github is not part of the published package (this workflow is ours)
+          rm -rf .github
+          npm pack
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jquery-npm
+          path: jquery-*.tgz
+          if-no-files-found: error
