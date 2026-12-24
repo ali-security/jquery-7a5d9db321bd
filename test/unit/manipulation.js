@@ -2575,7 +2575,10 @@ asyncTest( "Sanitized HTML doesn't get unsanitized by other manipulation methods
 	jQuery("<div><b></b></div>").appendTo( container ).children()
 		.after("<xmp><xmp/><img src=url404 onerror=xss(2)>");
 	jQuery("<iframe><iframe/><img src=url404 onerror=xss(3)>").appendTo( container );
-	jQuery( jQuery.parseHTML("<noscript/><img src=url404 onerror=xss(4)>") ).appendTo( container );
+	// Parse in the live document: a document created by document.implementation
+	// (jQuery.parseHTML's default context) parses with scripting disabled,
+	// where <noscript> content is markup rather than raw text
+	jQuery( jQuery.parseHTML("<noscript/><img src=url404 onerror=xss(4)>", document) ).appendTo( container );
 	jQuery("<div><b></b></div>").appendTo( container ).children()
 		.replaceWith("<textarea><textarea/><img src=url404 onerror=xss(5)>");
 
@@ -2606,8 +2609,8 @@ test( "Self-closing tags in HTML strings aren't expanded into closing tags (CVE-
 	equal( parsed.find("b").length, 0, "html(): markup after <style/> stays inside the <style>" );
 	equal( parsed.find("style").text(), "<style/><b>b</b>", "html(): the <style> keeps its text" );
 
-	// jQuery.parseHTML / buildFragment
-	parsed = jQuery.parseHTML("<noscript/><b>b</b>");
+	// jQuery.parseHTML / buildFragment (in the live document, where scripting is enabled)
+	parsed = jQuery.parseHTML( "<noscript/><b>b</b>", document );
 	equal( parsed.length, 1, "parseHTML(): <noscript/> isn't closed, so it's the only node" );
 	equal( jQuery( parsed ).find("b").length, 0, "parseHTML(): markup after <noscript/> isn't parsed as elements" );
 });
