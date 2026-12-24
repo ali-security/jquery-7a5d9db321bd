@@ -2436,3 +2436,62 @@ test( "Make sure jQuery.fn.remove can work on elements in documentFragment", 1, 
 
 	equal( fragment.childNodes.length, 0, "div element was removed from documentFragment" );
 });
+
+test( "<option> and <optgroup> are parsed outside of a select element when supported (CVE-2020-11023)", function() {
+
+	expect( 6 );
+
+	var parsed,
+		div = document.createElement("div");
+
+	// Support: IE<=9
+	// IE<=9 replaces <option> tags with their contents when inserted outside of
+	// the select element, so it still needs the <select> wrapper
+	div.innerHTML = "<option></option>";
+	if ( !div.lastChild ) {
+		ok( true, "<option> needs a select wrapper in this browser" );
+		ok( true, "<option> needs a select wrapper in this browser" );
+		ok( true, "<option> needs a select wrapper in this browser" );
+		ok( true, "<option> needs a select wrapper in this browser" );
+		ok( true, "<option> needs a select wrapper in this browser" );
+		ok( true, "<option> needs a select wrapper in this browser" );
+		return;
+	}
+
+	parsed = jQuery("<option>a</option></select><b>b</b>");
+	equal( parsed.length, 2, "A </select> in <option> markup doesn't escape a wrapping select" );
+	equal( parsed.eq( 0 ).is("option") && parsed.eq( 1 ).is("b"), true, "<option> markup is parsed as by the browser" );
+
+	parsed = jQuery("<optgroup label='a'><option>a</option></optgroup></select><b>b</b>");
+	equal( parsed.length, 2, "A </select> in <optgroup> markup doesn't escape a wrapping select" );
+	equal( parsed.eq( 0 ).is("optgroup") && parsed.eq( 1 ).is("b"), true, "<optgroup> markup is parsed as by the browser" );
+
+	parsed = jQuery("<div/>").html("<option><style></option></select><b>b</b></style>");
+	equal( parsed.find("b").length, 0, "Markup inside a <style> in an <option> isn't parsed as elements" );
+	equal( parsed.find("option style").text(), "</option></select><b>b</b>", "The <style> in an <option> keeps its text" );
+});
+
+asyncTest( "Sanitized HTML with <option> doesn't get unsanitized (CVE-2020-11023)", 3, function() {
+
+	var calls = [],
+		container = jQuery("<div/>").appendTo("#qunit-fixture");
+
+	Globals.register("xss");
+	window.xss = function( id ) {
+		calls.push( id );
+	};
+
+	jQuery("<div/>").appendTo( container )
+		.html("<option><style></option></select><img src=url404 onerror=xss(0)></style>");
+	jQuery("<div/>").appendTo( container )
+		.append("<option><style></option></select><img src=url404 onerror=xss(1)></style>");
+	jQuery("<div/>").appendTo( container )
+		.html("<optgroup><style></optgroup></select><img src=url404 onerror=xss(2)></style>");
+
+	setTimeout(function() {
+		equal( jQuery.inArray( 0, calls ), -1, "Insecure code wasn't executed, html() with <option>" );
+		equal( jQuery.inArray( 1, calls ), -1, "Insecure code wasn't executed, append() with <option>" );
+		equal( jQuery.inArray( 2, calls ), -1, "Insecure code wasn't executed, html() with <optgroup>" );
+		start();
+	}, 1000 );
+});
